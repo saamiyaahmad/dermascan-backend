@@ -13,7 +13,29 @@ from torchvision import transforms
 
 from model_architecture import build_model
 
-MODEL_PATH = os.getenv("MODEL_PATH", os.path.join(os.path.dirname(__file__), "models", "best_model.pth"))
+def resolve_model_path():
+    repo_id = os.getenv("HF_MODEL_REPO_ID", "").strip()
+    token = os.getenv("HF_TOKEN", "").strip()
+
+    if repo_id:
+        if not token:
+            raise RuntimeError(
+                "HF_TOKEN is required to download the private model."
+            )
+
+        from huggingface_hub import hf_hub_download
+
+        return hf_hub_download(
+            repo_id=repo_id,
+            filename="best_model.pth",
+            repo_type="model",
+            token=token,
+        )
+
+    return os.getenv(
+        "MODEL_PATH",
+        os.path.join(os.path.dirname(__file__), "models", "best_model.pth"),
+    )
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "10"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 DEVICE = torch.device("cuda" if torch.cuda.is_available() and os.getenv("USE_CUDA", "0") == "1" else "cpu")
@@ -101,7 +123,8 @@ async def lifespan(app: FastAPI):
     app.state.model_name = None
     app.state.load_error = None
     try:
-        model, classes, model_name = load_checkpoint(MODEL_PATH)
+        model_path = resolve_model_path()
+        model, classes, model_name = load_checkpoint(model_path)
         app.state.model = model
         app.state.class_names = classes
         app.state.model_name = model_name
