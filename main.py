@@ -98,10 +98,19 @@ def load_checkpoint(path: str):
         )
     # Checkpoints from the notebook contain tensors and basic metadata only.
     try:
-        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+        checkpoint = torch.load(
+            path,
+            map_location="cpu",
+            weights_only=True,
+            mmap=True,
+        )
     except TypeError:
-        # Compatibility with older PyTorch. Only load a trusted checkpoint created by you.
-        checkpoint = torch.load(path, map_location="cpu")
+        # Compatibility fallback for older PyTorch versions.
+        checkpoint = torch.load(
+            path,
+            map_location="cpu",
+            mmap=True,
+        )
     if not isinstance(checkpoint, dict) or "model_state_dict" not in checkpoint:
         raise ValueError("Checkpoint must contain 'model_state_dict'.")
     class_names = checkpoint.get("class_names")
@@ -114,7 +123,10 @@ def load_checkpoint(path: str):
     model.load_state_dict(checkpoint["model_state_dict"], strict=True)
     model.to(DEVICE)
     model.eval()
-    return model, [str(x) for x in class_names], str(checkpoint.get("model_name", "TriHybrid"))
+    model_name = str(checkpoint.get("model_name", "TriHybrid"))
+    classes = [str(x) for x in class_names]
+    del checkpoint
+    return model, classes, model_name
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
